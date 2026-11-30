@@ -2,7 +2,7 @@
 /* Teacup – Englisch-Vokabeln (Stufe 1: Grundgerüst und Karteikarten)
    Alle Daten liegen nur auf diesem Gerät (localStorage). Kein Server, keine Anmeldung. */
 (() => {
-  const APP_VERSION = '2.3.8-beta.1';
+  const APP_VERSION = '2.3.9-beta.1';
   const STORE_KEY = 'teacup-beta-data';
   const LIVE_KEY = 'teacup-data';  // Testversion: Daten der normalen App nur lesen, nie schreiben
   const BETA = true;
@@ -346,8 +346,23 @@
   // Bei Sätzen und Redewendungen zählen nur die Wörter, nicht Komma, Punkt, Frage- oder Ausrufezeichen
   const cmpEn = (s) => tidyEn(s).replace(/[,.!?;:"“”„«»…]/g, ' ').replace(/\s+-\s+/g, ' ').replace(/\s+/g, ' ').trim();
   const isVerb = (v) => /verb/i.test(v.pos || '') || (!v.pos && /^to /i.test(v.en));
+  // Schreibweisen aus dem Buch: „lots (of)“ = mit und ohne „of“, „there's (= there is)“ = beide Formen,
+  // „people (pl)“ = nur „people“, „a/one hundred“ = beide Varianten. Die Buchschreibweise steht immer an erster Stelle.
+  function enForms(s) {
+    const t = tidyEn(s), out = [t], join = (...p) => p.filter(Boolean).join(' ');
+    const sl = t.match(/^(.*?)\b([A-Za-z]+)\/([A-Za-z]+)\b(.*)$/);
+    if (sl && !/\s\/\s/.test(t)) [sl[2], sl[3]].forEach((w) => out.push(join(sl[1].trim(), w, sl[4].trim())));
+    const m = t.match(/^(.*?)\s*\(([^)]*)\)\s*(.*)$/);
+    if (m) {
+      const pre = m[1].trim(), inner = m[2].trim(), post = m[3].trim();
+      if (/^=/.test(inner)) { out.push(join(pre, post)); out.push(join(inner.replace(/^=\s*/, ''), post)); }
+      else if (/^(pl|sg|pl\.|sing\.)$/i.test(inner)) out.push(join(pre, post));
+      else if (inner) { out.push(join(pre, inner, post)); out.push(join(pre, post)); }
+    }
+    return [...new Set(out.filter(Boolean))];
+  }
   function enCandidates(v) {
-    const list = [v.en, ...(v.altEn || [])].map(cmpEn);
+    const list = [...new Set([v.en, ...(v.altEn || [])].flatMap(enForms).map(cmpEn))];
     if (D.settings.toOptional && isVerb(v)) list.slice().forEach((c) => { if (/^to /i.test(c)) list.push(c.slice(3)); });
     return list;
   }
@@ -1454,7 +1469,7 @@
   // Lückensatz: Satz mit Lücke, falls ein geprüfter Beispielsatz das Wort enthält
   function gapFor(v) {
     if (!v.checked || !v.exEn) return null;
-    const forms = [v.en, ...(v.altEn || [])].map(normEn).flatMap((f) => (/^to /i.test(f) ? [f, f.slice(3)] : [f]));
+    const forms = [v.en, ...(v.altEn || [])].flatMap(enForms).map(normEn).flatMap((f) => (/^to /i.test(f) ? [f, f.slice(3)] : [f]));
     for (const f of forms) {
       const re = new RegExp('\\b' + escRe(f) + '\\b', 'i'); const m = v.exEn.match(re);
       if (m) return { before: v.exEn.slice(0, m.index), after: v.exEn.slice(m.index + m[0].length), answer: m[0], de: v.exDe };
@@ -3380,7 +3395,7 @@
   if (!D.autoTipsV1) { D.vocab.forEach((v) => { if (!v.tip) { v.tip = autoTip(v.en); v.tipAuto = !!v.tip; if (v.tip && !v.exEn && !v.exDe) v.checked = true; } }); D.autoTipsV1 = true; save(); }
 
   // Für die automatischen Tests
-  window.__teacup = { autoSortText, gradeEn, gradeAnswer, deText, matchDe, matchEnSpeech, trackWrite, weakCats, catsIn, data: () => D, version: APP_VERSION, syllables, buildLesson: (ids) => buildLesson(ids.map(vocabById)), stations, lesson: () => S.L && { i: S.L.i, n: S.L.tasks.length, t: S.L.tasks[S.L.i] }, todayStr: today, openChestForTest: () => { const v = S.view; openChest(); S.view = v; }, gapFor: (id) => gapFor(vocabById(id)), state: () => S };
+  window.__teacup = { enForms, autoSortText, gradeEn, gradeAnswer, deText, matchDe, matchEnSpeech, trackWrite, weakCats, catsIn, data: () => D, version: APP_VERSION, syllables, buildLesson: (ids) => buildLesson(ids.map(vocabById)), stations, lesson: () => S.L && { i: S.L.i, n: S.L.tasks.length, t: S.L.tasks[S.L.i] }, todayStr: today, openChestForTest: () => { const v = S.view; openChest(); S.view = v; }, gapFor: (id) => gapFor(vocabById(id)), state: () => S };
   // Einmalig nach dem Update auf 2.0.3: heute schon freiwillig Geübtes nachträglich in die Lernkartei übernehmen
   if (!D.catchup203) {
     const t = today(), skip = ['probe', 'boss', 'game'];
