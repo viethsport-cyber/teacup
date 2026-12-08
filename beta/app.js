@@ -2,7 +2,7 @@
 /* Teacup – Englisch-Vokabeln (Stufe 1: Grundgerüst und Karteikarten)
    Alle Daten liegen nur auf diesem Gerät (localStorage). Kein Server, keine Anmeldung. */
 (() => {
-  const APP_VERSION = '2.4.0-beta.1';
+  const APP_VERSION = '2.4.1-beta.1';
   const STORE_KEY = 'teacup-beta-data';
   const LIVE_KEY = 'teacup-data';  // Testversion: Daten der normalen App nur lesen, nie schreiben
   const BETA = true;
@@ -2204,7 +2204,7 @@
     if (S.tab === 'import') h += importHtml();
     if (S.tab === 'review') h += reviewHtml();
     if (S.tab === 'analysis') h += reportFromHtml() + analysisHtml();
-    if (S.tab === 'stats') h += reportFromHtml() + statsHtml();
+    if (S.tab === 'stats') h += reportFromHtml() + testOverviewHtml() + statsHtml();
     if (S.tab === 'settings') h += settingsHtml();
     if (S.tab === 'backup') h += backupHtml();
     app.innerHTML = h;
@@ -2726,6 +2726,23 @@
     return D.reportFrom ? '<div class="card soft" style="padding:12px 16px"><p class="small" style="margin:0">' + ic('download') + ' Stand vom Gerät des Kindes vom <b>' + fmtDate(D.reportFrom) + ', ' + hm(D.reportFrom) + ' Uhr</b>. Neuer Stand: auf dem Gerät des Kindes „Lernstand an Eltern senden“.</p></div>' : '';
   }
   function barPath(x, y, w, h, r) { r = Math.min(r, h, w / 2); return 'M' + x + ' ' + (y + h) + 'V' + (y + r) + 'Q' + x + ' ' + y + ' ' + (x + r) + ' ' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ' ' + y + ' ' + (x + w) + ' ' + (y + r) + 'V' + (y + h) + 'Z'; }
+  // Übersicht für Eltern: Welche Testwörter / neuen Wörter hat das Kind schon geübt, welche sitzen, welche fehlen noch?
+  function testOverviewHtml() {
+    const tst = nextTest(), tw = tst ? testWords(tst) : freshTagged();
+    if (!tw.length) return '';
+    const t = today(), li = (v) => { const p = prog(v.id); return '<li><span class="grow"><span class="en">' + esc(v.en) + '</span> <span class="de">' + esc(deText(v)) + '</span></span>' + (p.seen ? '<span class="pill' + (p.box >= 3 && p.lastOk !== false ? '' : ' warn') + '">' + BOX_NAME[p.box] + '</span> <span class="small">' + p.right + '✓ ' + p.wrong + '✗' + (p.last ? ' · zuletzt ' + (p.last === t ? 'heute' : fmtShort(p.last)) : '') + '</span>' : '<span class="pill bad">noch nie geübt</span>') + '</li>'; };
+    const never = tw.filter((v) => !prog(v.id).seen), weak = tw.filter((v) => { const p = prog(v.id); return p.seen && (p.box < 3 || p.lastOk === false); }), ok = tw.filter((v) => { const p = prog(v.id); return p.seen && p.box >= 3 && p.lastOk !== false; });
+    const today_ = tw.filter((v) => prog(v.id).last === t).length;
+    const head = tst ? '<b>' + esc(tst.name || 'Vokabeltest') + ' ' + (daysTo(tst) === 0 ? 'heute' : daysTo(tst) === 1 ? 'morgen' : 'am ' + fmtShort(tst.date)) + '</b> · ' : '';
+    const sort = (a) => a.slice().sort((x, y) => prog(y.id).wrong - prog(x.id).wrong || prog(x.id).box - prog(y.id).box);
+    return '<div class="card"><h3 style="margin-top:0">' + ic('flag') + 'Testwörter: Stand des Kindes</h3><p style="margin-top:0">' + head + '<b>' + tw.length + '</b> Wörter · heute geübt: <b>' + today_ + '</b></p>' +
+      '<p><span class="pill bad">noch nie geübt: ' + never.length + '</span> <span class="pill warn">unsicher (Fach 1–2 oder zuletzt falsch): ' + weak.length + '</span> <span class="pill">sicher (ab Fach 3): ' + ok.length + '</span></p>' +
+      (never.length ? '<details open><summary><b>Noch nie geübt (' + never.length + ')</b></summary><ul class="list">' + never.map(li).join('') + '</ul></details>' : '') +
+      (weak.length ? '<details open><summary><b>Noch unsicher (' + weak.length + ')</b></summary><ul class="list">' + sort(weak).map(li).join('') + '</ul></details>' : '') +
+      (ok.length ? '<details><summary><b>Sicher (' + ok.length + ')</b></summary><ul class="list">' + ok.map(li).join('') + '</ul></details>' : '') +
+      '<p class="small" style="margin-bottom:0">Stand dieses Geräts. Auf Ihrem Handy sehen Sie Emmas Fortschritt erst, nachdem Sie ihren Lernstand dort eingelesen haben („Lernstand senden“ auf ihrem Tablet).</p></div>';
+  }
+
   function statsHtml() {
     const N = 14, t = today();
     const days = Array.from({ length: N }, (_, i) => addDays(t, i - N + 1));
