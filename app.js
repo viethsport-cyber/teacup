@@ -2,7 +2,7 @@
 /* Teacup – Englisch-Vokabeln (Stufe 1: Grundgerüst und Karteikarten)
    Alle Daten liegen nur auf diesem Gerät (localStorage). Kein Server, keine Anmeldung. */
 (() => {
-  const APP_VERSION = '2.3.9';
+  const APP_VERSION = '2.4.0';
   const STORE_KEY = 'teacup-data';
   const LIVE_KEY = 'teacup-data';
   const BETA = false;
@@ -581,8 +581,25 @@
   function testWords(tst) {
     if (!tst) return [];
     if (tst.scope === 'all') return allPool();
-    if (tst.scope === 'fresh') return freshTagged();
+    if (tst.scope === 'fresh') return freshWords(tst);
     return D.vocab.filter((v) => (tst.unitIds || []).includes(v.unitId));
+  }
+  // Test „neue Vokabeln“: Wörter, die beim Üben die Markierung „neu“ verlieren (ab Fach 3 oder durch den Kenne-ich-Check),
+  // bleiben Testwörter. Die Liste merkt sich daher jedes Wort, das einmal „neu“ war.
+  function freshWords(tst) {
+    const cur = freshTagged();
+    if (!Array.isArray(tst.freshIds)) {
+      // Erste Nutzung bei einem bestehenden Test: schon herausgefallene Wörter zurückholen
+      // (Wörter aus dem Test-Turbo-Protokoll und gleichzeitig mit den neuen Wörtern angelegte, bereits geübte Wörter)
+      const ids = new Set(cur.map((v) => v.id));
+      (D.sessions || []).forEach((x) => { if (x.mode === 'turbo') (x.ev || []).forEach((e) => { if (e.v) ids.add(e.v); }); });
+      const t0 = Math.min(...cur.map((v) => v.createdAt || Infinity));
+      if (isFinite(t0)) D.vocab.forEach((v) => { if (v.createdAt >= t0 - 3600000 && prog(v.id).seen) ids.add(v.id); });
+      tst.freshIds = [...ids];
+    }
+    const set = new Set(tst.freshIds);
+    cur.forEach((v) => { if (!set.has(v.id)) { set.add(v.id); tst.freshIds.push(v.id); } });
+    return D.vocab.filter((v) => set.has(v.id) && unitById(v.unitId));
   }
   function nextTest() {
     const t = today();
@@ -2974,7 +2991,7 @@
     if (!dry && pkg.tests) {
       // Testtermine von den Eltern übernehmen (Fortschritt im Test-Turbo bleibt)
       const old = tests();
-      D.tests = pkg.tests.map((pt) => { const o = old.find((x) => x.id === pt.id) || {}; return Object.assign({}, pt, { unitIds: (pt.unitIds || []).map((id) => unitMap[id] || id), cycle: o.cycle || [], cycleDay: o.cycleDay || '', probe: o.probe || pt.probe }); });
+      D.tests = pkg.tests.map((pt) => { const o = old.find((x) => x.id === pt.id) || {}; return Object.assign({}, pt, { unitIds: (pt.unitIds || []).map((id) => unitMap[id] || id), cycle: o.cycle || [], cycleDay: o.cycleDay || '', freshIds: o.freshIds || pt.freshIds, probe: o.probe || pt.probe }); });
     }
     if (!dry) {
       (pkg.customCats || []).forEach((c) => { if (!(D.customCats || []).some((x) => x.text === c.text)) { D.customCats.push(c); D.focusMode[c.id] = 'on'; } });
